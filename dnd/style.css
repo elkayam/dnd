@@ -1,0 +1,464 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    background: #1a1a1a;
+    color: #e0e0e0;
+    overflow: hidden;
+    height: 100vh;
+}
+
+#app {
+    display: flex;
+    height: 100vh;
+    width: 100vw;
+}
+
+/* DM Panel */
+#dm-panel {
+    width: 300px;
+    background: #2a2a2a;
+    border-right: 2px solid #444;
+    overflow-y: auto;
+    padding: 15px;
+    z-index: 1000;
+}
+
+#dm-panel h2 {
+    margin-bottom: 20px;
+    color: #fff;
+    border-bottom: 2px solid #555;
+    padding-bottom: 10px;
+}
+
+.panel-section {
+    margin-bottom: 25px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid #444;
+}
+
+.panel-section h3 {
+    margin-bottom: 15px;
+    color: #ccc;
+    font-size: 14px;
+    text-transform: uppercase;
+}
+
+.panel-section label {
+    display: block;
+    margin-bottom: 10px;
+    font-size: 12px;
+}
+
+.panel-section input[type="text"],
+.panel-section input[type="number"],
+.panel-section select {
+    width: 100%;
+    padding: 6px;
+    margin-top: 4px;
+    background: #1a1a1a;
+    border: 1px solid #555;
+    color: #e0e0e0;
+    border-radius: 3px;
+    font-size: 12px;
+}
+
+.panel-section input[type="range"] {
+    width: 100%;
+    margin-top: 4px;
+}
+
+.panel-section button {
+    width: 100%;
+    padding: 8px;
+    margin-top: 8px;
+    background: #4a90e2;
+    border: none;
+    color: white;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+}
+
+.panel-section button:hover {
+    background: #5aa0f2;
+}
+
+#token-list,
+#player-card-list {
+    margin-top: 10px;
+}
+
+.token-item,
+.player-card-item {
+    background: #333;
+    padding: 8px;
+    margin-bottom: 5px;
+    border-radius: 3px;
+    cursor: pointer;
+    font-size: 11px;
+}
+
+.token-item:hover,
+.player-card-item:hover {
+    background: #3a3a3a;
+}
+
+.token-item.selected,
+.player-card-item.selected {
+    background: #4a90e2;
+}
+
+/* Map Container */
+#map-container {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    background: #0a0a0a;
+    cursor: grab;
+}
+
+#map-container.dragging {
+    cursor: grabbing;
+}
+
+#map-canvas {
+    width: 100%;
+    height: 100%;
+    position: absolute;
+    top: 0;
+    left: 0;
+}
+
+#map-bg {
+    fill: #2a2a2a;
+}
+
+#map-image {
+    opacity: 0.9;
+}
+
+#tokens-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 10;
+}
+
+/* Tokens */
+.token {
+    position: absolute;
+    pointer-events: all;
+    cursor: move;
+    user-select: none;
+    border: 2px solid transparent;
+    border-radius: 50%;
+    transition: border-color 0.2s;
+}
+
+.token:hover {
+    border-color: #4a90e2;
+}
+
+.token.selected {
+    border-color: #ffd700;
+    box-shadow: 0 0 10px rgba(255, 215, 0, 0.5);
+}
+
+.token-content {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #4a4a4a;
+    color: white;
+    font-weight: bold;
+    font-size: 20px;
+    overflow: hidden;
+}
+
+.token-content img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.token-label {
+    position: absolute;
+    bottom: -50px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0, 0, 0, 0.8);
+    color: white;
+    padding: 2px 6px;
+    border-radius: 3px;
+    font-size: 10px;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 5;
+}
+
+.token-hp-bar-container {
+    position: absolute;
+    bottom: -35px;
+    left: 50%;
+    transform: translateX(-50%);
+    pointer-events: none;
+    z-index: 5;
+}
+
+.token-hp-bar {
+    width: 100%;
+    height: 12px;
+    background: #1a1a1a;
+    border: 1px solid #555;
+    border-radius: 2px;
+    overflow: hidden;
+    margin-top: 2px;
+}
+
+.token-hp-bar-fill {
+    height: 100%;
+    transition: width 0.3s;
+}
+
+/* Player Cards Area */
+#player-cards-area {
+    width: 250px;
+    background: #2a2a2a;
+    border-left: 2px solid #444;
+    padding: 15px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+.player-card {
+    background: #333;
+    border: 2px solid #555;
+    border-radius: 8px;
+    cursor: move;
+    user-select: none;
+    min-height: 150px;
+    position: absolute;
+    pointer-events: all;
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.5);
+    z-index: 20;
+    overflow: hidden;
+}
+
+.player-card:hover {
+    border-color: #4a90e2;
+}
+
+.player-card.selected {
+    border-color: #ffd700;
+    box-shadow: 0 0 10px rgba(255, 215, 0, 0.5);
+}
+
+.player-card-bg-image {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    z-index: 1;
+}
+
+.player-card-overlay {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.7) 60%, rgba(0, 0, 0, 0) 100%);
+    padding: 12px 15px 15px 15px;
+    z-index: 2;
+    backdrop-filter: blur(2px);
+}
+
+.player-card-header {
+    font-size: 18px;
+    font-weight: bold;
+    margin-bottom: 8px;
+    color: #fff;
+    text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.3);
+    padding-bottom: 6px;
+}
+
+.player-card-stats {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.player-card-stat {
+    font-size: 13px;
+}
+
+.player-card-stat .stat-label {
+    color: rgba(255, 255, 255, 0.8);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 2px;
+    text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+.player-card-stat .stat-value {
+    color: #fff;
+    font-weight: bold;
+    font-size: 14px;
+    text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+.player-card-stat .hp-bar {
+    width: 100%;
+    height: 16px;
+    background: rgba(26, 26, 26, 0.8);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 3px;
+    overflow: hidden;
+    margin-top: 4px;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+.player-card-stat .hp-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #4a90e2, #5aa0f2);
+    transition: width 0.3s;
+    box-shadow: 0 0 4px rgba(74, 144, 226, 0.5);
+}
+
+.player-card-stat .hp-bar-fill.low {
+    background: linear-gradient(90deg, #e24a4a, #f25a5a);
+    box-shadow: 0 0 4px rgba(226, 74, 74, 0.5);
+}
+
+.player-card-resize-handle {
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    width: 24px;
+    height: 24px;
+    cursor: nwse-resize;
+    background: rgba(74, 144, 226, 0.8);
+    border-top-left-radius: 8px;
+    z-index: 10;
+    border: 2px solid rgba(255, 255, 255, 0.5);
+    box-shadow: 0 0 4px rgba(0, 0, 0, 0.5);
+}
+
+.player-card-resize-handle:hover {
+    background: rgba(74, 144, 226, 1);
+    border-color: rgba(255, 255, 255, 0.8);
+}
+
+.player-card-resize-handle::after {
+    content: '';
+    position: absolute;
+    bottom: 4px;
+    right: 4px;
+    width: 0;
+    height: 0;
+    border-left: 8px solid transparent;
+    border-bottom: 8px solid rgba(255, 255, 255, 0.9);
+}
+
+/* Modal */
+.modal {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.8);
+    z-index: 2000;
+    align-items: center;
+    justify-content: center;
+}
+
+.modal.active {
+    display: flex;
+}
+
+.modal-content {
+    background: #2a2a2a;
+    padding: 25px;
+    border-radius: 8px;
+    width: 90%;
+    max-width: 400px;
+    border: 2px solid #555;
+}
+
+.modal-content h3 {
+    margin-bottom: 20px;
+    color: #fff;
+}
+
+.modal-content label {
+    display: block;
+    margin-bottom: 15px;
+    font-size: 12px;
+}
+
+.modal-content input {
+    width: 100%;
+    padding: 8px;
+    margin-top: 4px;
+    background: #1a1a1a;
+    border: 1px solid #555;
+    color: #e0e0e0;
+    border-radius: 3px;
+}
+
+.modal-buttons {
+    display: flex;
+    gap: 10px;
+    margin-top: 20px;
+}
+
+.modal-buttons button {
+    flex: 1;
+    padding: 10px;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+}
+
+.modal-buttons button:not(.delete-btn) {
+    background: #4a90e2;
+    color: white;
+}
+
+.modal-buttons button:not(.delete-btn):hover {
+    background: #5aa0f2;
+}
+
+.delete-btn {
+    background: #e24a4a !important;
+    color: white !important;
+}
+
+.delete-btn:hover {
+    background: #f25a5a !important;
+}
+
+#zoom-value {
+    color: #4a90e2;
+    font-weight: bold;
+}
+

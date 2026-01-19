@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>D&D Projector App</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="app">
+        <!-- DM Control Panel -->
+        <div id="dm-panel" class="panel">
+            <h2>DM Control Panel</h2>
+            
+            <!-- Map Configuration -->
+            <div class="panel-section">
+                <h3>Map Configuration</h3>
+                <label>
+                    Map Shape:
+                    <select id="map-shape">
+                        <option value="rect">Rectangle</option>
+                        <option value="circle">Circle</option>
+                    </select>
+                </label>
+                <label>
+                    Background Image URL:
+                    <input type="text" id="map-bg-image" placeholder="Enter image URL or path">
+                </label>
+                <label>
+                    Zoom: <span id="zoom-value">100</span>%
+                    <input type="range" id="map-zoom" min="25" max="300" value="100">
+                </label>
+                <button id="reset-view">Reset View</button>
+            </div>
+
+            <!-- Token Management -->
+            <div class="panel-section">
+                <h3>Tokens</h3>
+                <button id="add-token">Add Token</button>
+                <div id="token-list"></div>
+            </div>
+
+            <!-- Player Cards Management -->
+            <div class="panel-section">
+                <h3>Player Cards</h3>
+                <button id="add-player-card">Add Player Card</button>
+                <div id="player-card-list"></div>
+            </div>
+
+            <!-- Save/Load -->
+            <div class="panel-section">
+                <button id="save-state">Export JSON + Images</button>
+                <button id="load-state">Import JSON File</button>
+                <p style="font-size: 11px; color: #888; margin-top: 8px;">
+                    State auto-saves to browser storage. Export creates JSON + separate image files. Save all files in a folder with an "images" subfolder for portability.
+                </p>
+            </div>
+        </div>
+
+        <!-- Main Map Area -->
+        <div id="map-container">
+            <svg id="map-canvas" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                    <pattern id="grid-pattern" width="20" height="20" patternUnits="userSpaceOnUse">
+                        <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#ccc" stroke-width="0.5"/>
+                    </pattern>
+                </defs>
+                <rect id="map-bg" width="100%" height="100%" fill="url(#grid-pattern)"/>
+                <image id="map-image" x="0" y="0" width="100%" height="100%" preserveAspectRatio="xMidYMid slice"/>
+            </svg>
+            <div id="tokens-layer"></div>
+        </div>
+
+        <!-- Player Cards Area (hidden - cards now render on canvas) -->
+        <div id="player-cards-area" style="display: none;">
+            <!-- Player cards are now rendered on the map canvas -->
+        </div>
+    </div>
+
+    <!-- Token Editor Modal -->
+    <div id="token-editor-modal" class="modal">
+        <div class="modal-content">
+            <h3>Edit Token</h3>
+            <label>
+                Name:
+                <input type="text" id="token-name-input">
+            </label>
+            <label>
+                HP:
+                <input type="number" id="token-hp-input" min="0">
+            </label>
+            <label>
+                Max HP:
+                <input type="number" id="token-max-hp-input" min="1">
+            </label>
+            <label>
+                AC:
+                <input type="number" id="token-ac-input" min="0">
+            </label>
+            <label>
+                Size (px):
+                <input type="number" id="token-size-input" min="20" max="200" value="50">
+            </label>
+            <label>
+                Icon/Image URL:
+                <input type="text" id="token-icon-input" placeholder="URL or emoji">
+            </label>
+            <label>
+                Conditions:
+                <input type="text" id="token-conditions-input" placeholder="e.g., Poisoned, Stunned">
+            </label>
+            <div class="modal-buttons">
+                <button id="token-save-btn">Save</button>
+                <button id="token-delete-btn" class="delete-btn">Delete</button>
+                <button id="token-cancel-btn">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Player Card Editor Modal -->
+    <div id="player-card-editor-modal" class="modal">
+        <div class="modal-content">
+            <h3>Edit Player Card</h3>
+            <label>
+                Player Name:
+                <input type="text" id="player-name-input">
+            </label>
+            <label>
+                HP:
+                <input type="number" id="player-hp-input" min="0">
+            </label>
+            <label>
+                Max HP:
+                <input type="number" id="player-max-hp-input" min="1">
+            </label>
+            <label>
+                AC:
+                <input type="number" id="player-ac-input" min="0">
+            </label>
+            <label>
+                Conditions:
+                <input type="text" id="player-conditions-input" placeholder="e.g., Poisoned, Stunned">
+            </label>
+            <label>
+                Rotation: <span id="player-rotation-value">0</span>°
+                <input type="range" id="player-rotation-input" min="0" max="360" value="0" step="1">
+            </label>
+            <label>
+                Image:
+                <input type="file" id="player-image-file-input" accept="image/*" style="display: none;">
+                <button type="button" id="player-image-upload-btn" style="width: 100%; margin-top: 4px; padding: 6px; background: #4a90e2; border: none; color: white; border-radius: 3px; cursor: pointer; font-size: 12px;">Upload Image</button>
+                <div id="player-image-preview" style="margin-top: 8px; max-width: 100%; max-height: 150px; display: none;">
+                    <img id="player-image-preview-img" style="max-width: 100%; max-height: 150px; border-radius: 4px;">
+                </div>
+            </label>
+            <div class="modal-buttons">
+                <button id="player-save-btn">Save</button>
+                <button id="player-delete-btn" class="delete-btn">Delete</button>
+                <button id="player-cancel-btn">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
+

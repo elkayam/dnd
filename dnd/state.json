@@ -1,0 +1,14 @@
+{
+  "map": {
+    "shape": "rect",
+    "backgroundImage": "",
+    "zoom": 100,
+    "offsetX": 0,
+    "offsetY": 0
+  },
+  "tokens": [],
+  "playerCards": [],
+  "nextTokenId": 1,
+  "nextPlayerCardId": 1
+}
+
