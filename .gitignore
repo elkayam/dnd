@@ -1,0 +1,10 @@
+# State file contains game-specific data
+state.json
+
+# Node modules (if dependencies are added later)
+node_modules/
+
+# OS files
+.DS_Store
+Thumbs.db
+

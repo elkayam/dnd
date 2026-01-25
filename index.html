@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>D&D Projector App</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="app">
+        <!-- DM Control Panel -->
+        <div id="dm-panel" class="panel">
+            <button id="dm-panel-toggle" class="dm-panel-toggle" title="Collapse/Expand menu" aria-label="Collapse menu">◀</button>
+            <h2>DM Control Panel</h2>
+            
+            <!-- Map Configuration -->
+            <div class="panel-section">
+                <h3>Map Configuration</h3>
+                <label>
+                    Map Shape:
+                    <select id="map-shape">
+                        <option value="rect">Rectangle</option>
+                        <option value="circle">Circle</option>
+                    </select>
+                </label>
+                <label>
+                    Background Image URL:
+                    <input type="text" id="map-bg-image" placeholder="Enter image URL or path">
+                </label>
+                <label>
+                    Zoom: <span id="zoom-value">100</span>%
+                    <input type="range" id="map-zoom" min="25" max="300" value="100">
+                </label>
+                <button id="reset-view">Reset View</button>
+            </div>
+
+            <!-- Token Management -->
+            <div class="panel-section">
+                <h3>Tokens</h3>
+                <button id="add-token">Add Token</button>
+                <div id="token-list"></div>
+            </div>
+
+            <!-- Player Cards Management -->
+            <div class="panel-section">
+                <h3>Player Cards</h3>
+                <button id="add-player-card">Add Player Card</button>
+                <div id="player-card-list"></div>
+            </div>
+
+            <!-- Configure Lists (D&D 5e) -->
+            <div class="panel-section">
+                <h3>Configure Lists</h3>
+                <button id="configure-lists-btn">Cantrips / Spells / Skills</button>
+            </div>
+
+            <!-- Save/Load -->
+            <div class="panel-section">
+                <button id="save-state">Export JSON + Images</button>
+                <button id="load-state">Import JSON File</button>
+                <p style="font-size: 11px; color: #888; margin-top: 8px;">
+                    State auto-saves to browser storage. Export creates JSON + separate image files. Save all files in a folder with an "images" subfolder for portability.
+                </p>
+            </div>
+        </div>
+
+        <!-- Main Map Area -->
+        <div id="map-container">
+            <svg id="map-canvas" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                    <pattern id="grid-pattern" width="20" height="20" patternUnits="userSpaceOnUse">
+                        <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#ccc" stroke-width="0.5"/>
+                    </pattern>
+                </defs>
+                <rect id="map-bg" width="100%" height="100%" fill="url(#grid-pattern)"/>
+                <image id="map-image" x="0" y="0" width="100%" height="100%" preserveAspectRatio="xMidYMid slice"/>
+            </svg>
+            <div id="tokens-layer"></div>
+        </div>
+
+        <!-- Player Cards Area (hidden - cards now render on canvas) -->
+        <div id="player-cards-area" style="display: none;">
+            <!-- Player cards are now rendered on the map canvas -->
+        </div>
+    </div>
+
+    <!-- Token Editor Modal -->
+    <div id="token-editor-modal" class="modal">
+        <div class="modal-content">
+            <h3>Edit Token</h3>
+            <label>
+                Name:
+                <input type="text" id="token-name-input">
+            </label>
+            <label>
+                HP:
+                <input type="number" id="token-hp-input" min="0">
+            </label>
+            <label>
+                Max HP:
+                <input type="number" id="token-max-hp-input" min="1">
+            </label>
+            <label>
+                AC:
+                <input type="number" id="token-ac-input" min="0">
+            </label>
+            <label>
+                Size (px):
+                <input type="number" id="token-size-input" min="20" max="200" value="50">
+            </label>
+            <label>
+                Icon/Image URL:
+                <input type="text" id="token-icon-input" placeholder="URL or emoji">
+            </label>
+            <label>
+                Conditions:
+                <input type="text" id="token-conditions-input" placeholder="e.g., Poisoned, Stunned">
+            </label>
+            <div class="modal-buttons">
+                <button id="token-save-btn">Save</button>
+                <button id="token-delete-btn" class="delete-btn">Delete</button>
+                <button id="token-cancel-btn">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Player Card Editor Modal -->
+    <div id="player-card-editor-modal" class="modal">
+        <div class="modal-content modal-content--scrollable">
+            <h3>Edit Player Card</h3>
+            <div class="editor-section">
+                <label>Player Name: <input type="text" id="player-name-input"></label>
+                <div class="editor-row">
+                    <label>HP: <input type="number" id="player-hp-input" min="0"></label>
+                    <label>Max HP: <input type="number" id="player-max-hp-input" min="1"></label>
+                </div>
+                <div class="editor-row">
+                    <label>AC: <input type="number" id="player-ac-input" min="0"></label>
+                    <label>Speed: <input type="number" id="player-speed-input" min="0" placeholder="30"></label>
+                </div>
+                <label>Conditions: <input type="text" id="player-conditions-input" placeholder="e.g., Poisoned, Stunned"></label>
+            </div>
+            <div class="editor-section">
+                <h4 class="editor-section-title">Level &amp; Class</h4>
+                <div class="editor-row">
+                    <label>Level: <input type="number" id="player-level-input" min="1" max="20"></label>
+                    <label>Proficiency: <input type="number" id="player-prof-input" min="0" max="6" placeholder="+2"></label>
+                </div>
+                <label>Class: <input type="text" id="player-class-input" placeholder="e.g., Wizard, Fighter"></label>
+            </div>
+            <div class="editor-section">
+                <h4 class="editor-section-title">Ability Scores</h4>
+                <div class="editor-ability-grid">
+                    <label>STR <input type="number" id="player-str-input" min="1" max="30"></label>
+                    <label>DEX <input type="number" id="player-dex-input" min="1" max="30"></label>
+                    <label>CON <input type="number" id="player-con-input" min="1" max="30"></label>
+                    <label>INT <input type="number" id="player-int-input" min="1" max="30"></label>
+                    <label>WIS <input type="number" id="player-wis-input" min="1" max="30"></label>
+                    <label>CHA <input type="number" id="player-cha-input" min="1" max="30"></label>
+                </div>
+            </div>
+            <div class="editor-section">
+                <h4 class="editor-section-title">Spellcasting</h4>
+                <label>Spellcasting Ability: <select id="player-spellcasting-ability-input">
+                    <option value="">None</option>
+                    <option value="int">INT</option>
+                    <option value="wis">WIS</option>
+                    <option value="cha">CHA</option>
+                </select></label>
+                <div class="editor-row">
+                    <label>Spell DC: <input type="number" id="player-spell-dc-input" min="0" placeholder="8+PB+mod"></label>
+                    <label>Spell Atk: <input type="number" id="player-spell-atk-input" min="-5" placeholder="PB+mod"></label>
+                </div>
+                <div class="editor-spellslots">
+                    <span class="editor-spellslots-label">Spell Slots (Total / Used):</span>
+                    <div class="editor-spellslots-grid" id="player-spellslots-container"></div>
+                </div>
+                <div class="editor-section">
+                    <h4 class="editor-section-title">Cantrips</h4>
+                    <input type="text" id="player-cantrips-filter" class="list-filter" placeholder="Filter...">
+                    <div id="player-cantrips-list" class="select-list"></div>
+                </div>
+                <div class="editor-section">
+                    <h4 class="editor-section-title">Spells (1st–9th)</h4>
+                    <input type="text" id="player-spells-filter" class="list-filter" placeholder="Filter...">
+                    <div id="player-spells-list" class="select-list"></div>
+                </div>
+                <div class="editor-section">
+                    <h4 class="editor-section-title">Skills (proficient)</h4>
+                    <input type="text" id="player-skills-filter" class="list-filter" placeholder="Filter...">
+                    <div id="player-skills-list" class="select-list"></div>
+                </div>
+            </div>
+            <div class="editor-section">
+                <h4 class="editor-section-title">Other</h4>
+                <div class="editor-row">
+                    <label>Passive Percep: <input type="number" id="player-pp-input" min="0"></label>
+                    <label>Initiative: <input type="number" id="player-initiative-input" placeholder="DEX mod"></label>
+                </div>
+                <label>Hit Dice: <input type="text" id="player-hitdice-input" placeholder="e.g., 2d8"></label>
+            </div>
+            <div class="editor-section">
+                <label>Rotation: <span id="player-rotation-value">0</span>° <input type="range" id="player-rotation-input" min="0" max="360" value="0" step="1"></label>
+                <label>Image:
+                    <input type="file" id="player-image-file-input" accept="image/*" style="display: none;">
+                    <button type="button" id="player-image-upload-btn" class="btn-upload">Upload Image</button>
+                    <div id="player-image-preview" class="player-image-preview-wrap">
+                        <img id="player-image-preview-img" alt="Preview">
+                    </div>
+                </label>
+            </div>
+            <div class="modal-buttons">
+                <button id="player-save-btn">Save</button>
+                <button id="player-delete-btn" class="delete-btn">Delete</button>
+                <button id="player-cancel-btn">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Configure Lists Modal (D&D 5e custom cantrips, spells, skills) -->
+    <div id="configure-lists-modal" class="modal">
+        <div class="modal-content modal-content--scrollable" style="max-width: 420px;">
+            <h3>Configure Lists</h3>
+            <p class="editor-section-title">Add custom entries to the cantrip, spell, and skill lists used when editing character cards.</p>
+            <div class="editor-section">
+                <h4 class="editor-section-title">Custom Cantrips</h4>
+                <div class="config-add-row">
+                    <input type="text" id="config-cantrip-input" placeholder="Cantrip name">
+                    <button type="button" id="config-cantrip-add">Add</button>
+                </div>
+                <div id="config-cantrip-list" class="config-list"></div>
+            </div>
+            <div class="editor-section">
+                <h4 class="editor-section-title">Custom Spells</h4>
+                <div class="config-add-row">
+                    <input type="text" id="config-spell-input" placeholder="Spell name">
+                    <select id="config-spell-level"><option value="1">1st</option><option value="2">2nd</option><option value="3">3rd</option><option value="4">4th</option><option value="5">5th</option><option value="6">6th</option><option value="7">7th</option><option value="8">8th</option><option value="9">9th</option></select>
+                    <button type="button" id="config-spell-add">Add</button>
+                </div>
+                <div id="config-spell-list" class="config-list"></div>
+            </div>
+            <div class="editor-section">
+                <h4 class="editor-section-title">Custom Skills</h4>
+                <div class="config-add-row">
+                    <input type="text" id="config-skill-input" placeholder="Skill name">
+                    <button type="button" id="config-skill-add">Add</button>
+                </div>
+                <div id="config-skill-list" class="config-list"></div>
+            </div>
+            <div class="modal-buttons">
+                <button id="configure-lists-close">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="dnd-data.js"></script>
+    <script src="script.js"></script>
+</body>
+</html>
+
