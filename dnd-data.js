@@ -1,6 +1,208 @@
 // D&D 5e SRD data - skills, cantrips, and spells (PHB/SRD)
 // Custom lists are stored in appState and merged at runtime.
 
+// D&D 5e Class definitions with spell lists and features
+const DND_CLASSES = {
+    'Barbarian': {
+        hitDie: 'd12',
+        spellcaster: false,
+        spellcastingAbility: '',
+        cantrips: [],
+        spellLevels: [],
+        skillChoices: ['Animal Handling', 'Athletics', 'Intimidation', 'Nature', 'Perception', 'Survival'],
+        savingThrows: ['STR', 'CON'],
+        color: '#e24a4a' // Red rage theme
+    },
+    'Bard': {
+        hitDie: 'd8',
+        spellcaster: true,
+        spellcastingAbility: 'cha',
+        cantrips: ['Dancing Lights', 'Friends', 'Light', 'Mage Hand', 'Mending', 'Message', 'Minor Illusion', 'Prestidigitation', 'True Strike', 'Vicious Mockery'],
+        spellLevels: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+        skillChoices: ['any'],
+        savingThrows: ['DEX', 'CHA'],
+        color: '#9b59b6' // Purple artistic theme
+    },
+    'Cleric': {
+        hitDie: 'd8',
+        spellcaster: true,
+        spellcastingAbility: 'wis',
+        cantrips: ['Guidance', 'Light', 'Mending', 'Resistance', 'Sacred Flame', 'Spare the Dying', 'Thaumaturgy', 'Toll the Dead', 'Word of Radiance'],
+        spellLevels: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+        skillChoices: ['History', 'Insight', 'Medicine', 'Persuasion', 'Religion'],
+        savingThrows: ['WIS', 'CHA'],
+        color: '#f1c40f' // Gold divine theme
+    },
+    'Druid': {
+        hitDie: 'd8',
+        spellcaster: true,
+        spellcastingAbility: 'wis',
+        cantrips: ['Druidcraft', 'Guidance', 'Mending', 'Poison Spray', 'Produce Flame', 'Resistance', 'Shillelagh', 'Thorn Whip'],
+        spellLevels: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+        skillChoices: ['Arcana', 'Animal Handling', 'Insight', 'Medicine', 'Nature', 'Perception', 'Religion', 'Survival'],
+        savingThrows: ['INT', 'WIS'],
+        color: '#27ae60' // Green nature theme
+    },
+    'Fighter': {
+        hitDie: 'd10',
+        spellcaster: false,
+        spellcastingAbility: '',
+        cantrips: [],
+        spellLevels: [],
+        skillChoices: ['Acrobatics', 'Animal Handling', 'Athletics', 'History', 'Insight', 'Intimidation', 'Perception', 'Survival'],
+        savingThrows: ['STR', 'CON'],
+        color: '#7f8c8d' // Steel gray theme
+    },
+    'Monk': {
+        hitDie: 'd8',
+        spellcaster: false,
+        spellcastingAbility: '',
+        cantrips: [],
+        spellLevels: [],
+        skillChoices: ['Acrobatics', 'Athletics', 'History', 'Insight', 'Religion', 'Stealth'],
+        savingThrows: ['STR', 'DEX'],
+        color: '#d4a574' // Tan/bronze ki theme
+    },
+    'Paladin': {
+        hitDie: 'd10',
+        spellcaster: true,
+        spellcastingAbility: 'cha',
+        cantrips: [],
+        spellLevels: [1, 2, 3, 4, 5],
+        skillChoices: ['Athletics', 'Insight', 'Intimidation', 'Medicine', 'Persuasion', 'Religion'],
+        savingThrows: ['WIS', 'CHA'],
+        color: '#3498db' // Blue holy theme
+    },
+    'Ranger': {
+        hitDie: 'd10',
+        spellcaster: true,
+        spellcastingAbility: 'wis',
+        cantrips: [],
+        spellLevels: [1, 2, 3, 4, 5],
+        skillChoices: ['Animal Handling', 'Athletics', 'Insight', 'Investigation', 'Nature', 'Perception', 'Stealth', 'Survival'],
+        savingThrows: ['STR', 'DEX'],
+        color: '#2d5a27' // Forest green theme
+    },
+    'Rogue': {
+        hitDie: 'd8',
+        spellcaster: false,
+        spellcastingAbility: '',
+        cantrips: [],
+        spellLevels: [],
+        skillChoices: ['Acrobatics', 'Athletics', 'Deception', 'Insight', 'Intimidation', 'Investigation', 'Perception', 'Performance', 'Persuasion', 'Sleight of Hand', 'Stealth'],
+        savingThrows: ['DEX', 'INT'],
+        color: '#2c3e50' // Dark shadow theme
+    },
+    'Sorcerer': {
+        hitDie: 'd6',
+        spellcaster: true,
+        spellcastingAbility: 'cha',
+        cantrips: ['Acid Splash', 'Blade Ward', 'Chill Touch', 'Dancing Lights', 'Fire Bolt', 'Friends', 'Light', 'Mage Hand', 'Mending', 'Message', 'Minor Illusion', 'Poison Spray', 'Prestidigitation', 'Ray of Frost', 'Shocking Grasp', 'True Strike'],
+        spellLevels: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+        skillChoices: ['Arcana', 'Deception', 'Insight', 'Intimidation', 'Persuasion', 'Religion'],
+        savingThrows: ['CON', 'CHA'],
+        color: '#e74c3c' // Red/orange chaos magic theme
+    },
+    'Warlock': {
+        hitDie: 'd8',
+        spellcaster: true,
+        spellcastingAbility: 'cha',
+        cantrips: ['Blade Ward', 'Chill Touch', 'Eldritch Blast', 'Friends', 'Mage Hand', 'Minor Illusion', 'Poison Spray', 'Prestidigitation', 'True Strike'],
+        spellLevels: [1, 2, 3, 4, 5],
+        skillChoices: ['Arcana', 'Deception', 'History', 'Intimidation', 'Investigation', 'Nature', 'Religion'],
+        savingThrows: ['WIS', 'CHA'],
+        color: '#8e44ad' // Dark purple pact theme
+    },
+    'Wizard': {
+        hitDie: 'd6',
+        spellcaster: true,
+        spellcastingAbility: 'int',
+        cantrips: ['Acid Splash', 'Blade Ward', 'Chill Touch', 'Dancing Lights', 'Fire Bolt', 'Friends', 'Light', 'Mage Hand', 'Mending', 'Message', 'Minor Illusion', 'Poison Spray', 'Prestidigitation', 'Ray of Frost', 'Shocking Grasp', 'True Strike'],
+        spellLevels: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+        skillChoices: ['Arcana', 'History', 'Insight', 'Investigation', 'Medicine', 'Religion'],
+        savingThrows: ['INT', 'WIS'],
+        color: '#2980b9' // Blue arcane theme
+    }
+};
+
+// D&D 5e Conditions with visual icons and animations
+const DND_CONDITIONS = [
+    { id: 'blinded', name: 'Blinded', icon: '🚫', animation: 'pulse' },
+    { id: 'charmed', name: 'Charmed', icon: '💕', animation: 'pulse' },
+    { id: 'deafened', name: 'Deafened', icon: '🔇', animation: 'none' },
+    { id: 'frightened', name: 'Frightened', icon: '😨', animation: 'shake' },
+    { id: 'grappled', name: 'Grappled', icon: '✊', animation: 'none' },
+    { id: 'incapacitated', name: 'Incapacitated', icon: '💫', animation: 'spin' },
+    { id: 'invisible', name: 'Invisible', icon: '👻', animation: 'fade' },
+    { id: 'paralyzed', name: 'Paralyzed', icon: '⚡', animation: 'crackle' },
+    { id: 'petrified', name: 'Petrified', icon: '🗿', animation: 'none' },
+    { id: 'poisoned', name: 'Poisoned', icon: '☠️', animation: 'glow-green' },
+    { id: 'prone', name: 'Prone', icon: '⬇️', animation: 'none' },
+    { id: 'restrained', name: 'Restrained', icon: '⛓️', animation: 'none' },
+    { id: 'stunned', name: 'Stunned', icon: '⭐', animation: 'spin' },
+    { id: 'unconscious', name: 'Unconscious', icon: '💤', animation: 'float' },
+    { id: 'exhaustion1', name: 'Exhaustion 1', icon: '😓', animation: 'none' },
+    { id: 'exhaustion2', name: 'Exhaustion 2', icon: '😩', animation: 'none' },
+    { id: 'exhaustion3', name: 'Exhaustion 3', icon: '😫', animation: 'none' },
+    { id: 'exhaustion4', name: 'Exhaustion 4', icon: '🥵', animation: 'none' },
+    { id: 'exhaustion5', name: 'Exhaustion 5', icon: '😵', animation: 'none' },
+    { id: 'exhaustion6', name: 'Exhaustion 6', icon: '💀', animation: 'pulse' },
+    { id: 'concentrating', name: 'Concentrating', icon: '🎯', animation: 'pulse' }
+];
+
+// Helper to get class data
+function getClassData(className) {
+    return DND_CLASSES[className] || null;
+}
+
+// Helper to get class list
+function getClassList() {
+    return Object.keys(DND_CLASSES);
+}
+
+// Helper to get cantrips filtered by class
+function getCantripsForClass(className, showAll = false) {
+    if (showAll || !className) return getCantripList();
+    const classData = DND_CLASSES[className];
+    if (!classData || !classData.spellcaster || classData.cantrips.length === 0) {
+        return showAll ? getCantripList() : [];
+    }
+    const custom = (typeof appState !== 'undefined' && appState.customCantrips) ? appState.customCantrips : [];
+    return [...classData.cantrips, ...custom.filter(s => s && !classData.cantrips.includes(s))];
+}
+
+// Helper to get spells filtered by class
+function getSpellsForClass(className, showAll = false) {
+    if (showAll || !className) return getAllSpellsFlat();
+    const classData = DND_CLASSES[className];
+    if (!classData || !classData.spellcaster || classData.spellLevels.length === 0) {
+        return showAll ? getAllSpellsFlat() : [];
+    }
+    const byLevel = getSpellList();
+    const out = [];
+    classData.spellLevels.forEach(level => {
+        (byLevel[level] || []).forEach(name => out.push({ name, level }));
+    });
+    return out;
+}
+
+// Helper to get skills filtered/highlighted by class
+function getSkillsForClass(className) {
+    const allSkills = getSkillList();
+    if (!className) return { skills: allSkills, recommended: [] };
+    const classData = DND_CLASSES[className];
+    if (!classData) return { skills: allSkills, recommended: [] };
+    if (classData.skillChoices.includes('any')) {
+        return { skills: allSkills, recommended: allSkills };
+    }
+    return { skills: allSkills, recommended: classData.skillChoices };
+}
+
+// Helper to get conditions list
+function getConditionsList() {
+    return DND_CONDITIONS;
+}
+
 const DND_SKILLS = [
     'Acrobatics', 'Animal Handling', 'Arcana', 'Athletics', 'Deception', 'History',
     'Insight', 'Intimidation', 'Investigation', 'Medicine', 'Nature', 'Perception',

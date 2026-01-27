@@ -238,6 +238,52 @@ function setupEventListeners() {
             }
         }
     });
+
+    // Class dropdown change - auto-populate spellcasting ability and refresh lists
+    document.getElementById('player-class-input').addEventListener('change', (e) => {
+        const className = e.target.value;
+        const classData = getClassData(className);
+
+        // Auto-populate spellcasting ability
+        if (classData && classData.spellcastingAbility) {
+            document.getElementById('player-spellcasting-ability-input').value = classData.spellcastingAbility;
+        }
+
+        // Auto-populate hit dice
+        if (classData && classData.hitDie) {
+            const level = parseInt(document.getElementById('player-level-input').value) || 1;
+            document.getElementById('player-hitdice-input').value = `${level}${classData.hitDie}`;
+        }
+
+        // Refresh spell/cantrip/skill lists
+        if (editingPlayerCardId !== null) {
+            const card = appState.playerCards.find(c => c.id === editingPlayerCardId);
+            if (card) {
+                rebuildSpellLists(card);
+                rebuildSkillsList(card);
+            }
+        }
+    });
+
+    // Show All toggles for cantrips and spells
+    document.getElementById('show-all-cantrips').addEventListener('change', () => {
+        if (editingPlayerCardId !== null) {
+            const card = appState.playerCards.find(c => c.id === editingPlayerCardId);
+            if (card) rebuildSpellLists(card);
+        }
+    });
+
+    document.getElementById('show-all-spells').addEventListener('change', () => {
+        if (editingPlayerCardId !== null) {
+            const card = appState.playerCards.find(c => c.id === editingPlayerCardId);
+            if (card) rebuildSpellLists(card);
+        }
+    });
+
+    // Concentration checkbox - show/hide spell input
+    document.getElementById('player-concentration-input').addEventListener('change', (e) => {
+        document.getElementById('concentration-spell-label').style.display = e.target.checked ? 'block' : 'none';
+    });
 }
 
 // Map Panning
@@ -705,6 +751,33 @@ function ensurePlayerCardDnDFields(card) {
     if (card.initiative == null) card.initiative = 0;
     if (!Array.isArray(card.skills)) card.skills = (card.skills ? String(card.skills).split(',').map(s => s.trim()).filter(Boolean) : []);
     if (!Array.isArray(card.spells)) card.spells = (card.spells ? String(card.spells).split(',').map(s => s.trim()).filter(Boolean) : []);
+    // New fields for conditions, death saves, inspiration, concentration
+    if (!Array.isArray(card.conditions)) {
+        // Migrate old string conditions to array
+        if (typeof card.conditions === 'string' && card.conditions) {
+            card.conditions = card.conditions.split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+        } else {
+            card.conditions = [];
+        }
+    }
+    if (!card.deathSaves) card.deathSaves = { successes: 0, failures: 0 };
+    if (card.inspiration == null) card.inspiration = false;
+    if (card.concentrating == null) card.concentrating = false;
+    if (card.concentrationSpell == null) card.concentrationSpell = '';
+    // Equipment and inventory fields
+    if (!card.equipment) {
+        card.equipment = {
+            mainHand: '',
+            offHand: '',
+            armor: '',
+            head: '',
+            neck: '',
+            ring1: '',
+            ring2: ''
+        };
+    }
+    if (!Array.isArray(card.inventory)) card.inventory = [];
+    if (card.gold == null) card.gold = 0;
 }
 
 function addNewPlayerCard() {
@@ -718,7 +791,7 @@ function addNewPlayerCard() {
         hp: 20,
         maxHp: 20,
         ac: 15,
-        conditions: '',
+        conditions: [],
         image: '',
         rotation: 0,
         level: 1,
@@ -735,7 +808,22 @@ function addNewPlayerCard() {
         speed: 30,
         passivePerception: 10,
         hitDice: '',
-        initiative: 0
+        initiative: 0,
+        deathSaves: { successes: 0, failures: 0 },
+        inspiration: false,
+        concentrating: false,
+        concentrationSpell: '',
+        equipment: {
+            mainHand: '',
+            offHand: '',
+            armor: '',
+            head: '',
+            neck: '',
+            ring1: '',
+            ring2: ''
+        },
+        inventory: [],
+        gold: 0
     };
     appState.playerCards.push(card);
     renderPlayerCards();
@@ -768,8 +856,8 @@ function createPlayerCardElement(card) {
     const y = card.y !== undefined ? card.y : (mapContainer.clientHeight / 2 - 100);
     div.style.left = `${x}px`;
     div.style.top = `${y}px`;
-    div.style.width = `${card.width || 320}px`;
-    div.style.height = `${card.height || 200}px`;
+    div.style.width = `${card.width || 700}px`;
+    div.style.height = `${card.height || 300}px`;
     div.dataset.cardId = card.id;
 
     if (card.x === undefined) card.x = x;
@@ -779,120 +867,447 @@ function createPlayerCardElement(card) {
 
     div.style.transform = `rotate(${card.rotation}deg)`;
     div.style.transformOrigin = 'center center';
-    div.style.display = 'flex';
-    div.style.flexDirection = 'row';
 
-    // —— Main (portrait + name, HP, AC, conditions) ——
-    const main = document.createElement('div');
-    main.className = 'player-card-main';
-    main.style.position = 'relative';
-    main.style.flex = '1';
-    main.style.minWidth = '0';
-    main.style.overflow = 'hidden';
+    const mod = (s) => { const m = abilityMod(s); return m >= 0 ? `+${m}` : `${m}`; };
+    const ord = (i) => (i === 1 ? '1st' : i === 2 ? '2nd' : i === 3 ? '3rd' : i + 'th');
+    const hpPercent = card.maxHp > 0 ? (card.hp / card.maxHp) : 0;
+    const isCritical = hpPercent < 0.25;
+    const classSlug = card.class ? card.class.toLowerCase() : '';
+
+    // Main container
+    const container = document.createElement('div');
+    container.className = `player-card-container ${classSlug ? 'class-' + classSlug : ''}`;
+
+    // ===== LEFT PANEL - STATS =====
+    const leftPanel = document.createElement('div');
+    leftPanel.className = 'card-panel-left';
+
+    // AC Badge
+    const acBadge = document.createElement('div');
+    acBadge.className = 'stat-ac-badge';
+    acBadge.innerHTML = `
+        <span class="stat-ac-shield">🛡️</span>
+        <div>
+            <div class="stat-ac-value">${card.ac}</div>
+            <div class="stat-ac-label">AC</div>
+        </div>
+    `;
+    leftPanel.appendChild(acBadge);
+
+    // Ability Scores
+    const abilitiesDiv = document.createElement('div');
+    abilitiesDiv.className = 'stat-abilities';
+    const abilityData = [
+        { key: 'str', label: 'STR', value: card.strength },
+        { key: 'dex', label: 'DEX', value: card.dexterity },
+        { key: 'con', label: 'CON', value: card.constitution },
+        { key: 'int', label: 'INT', value: card.intelligence },
+        { key: 'wis', label: 'WIS', value: card.wisdom },
+        { key: 'cha', label: 'CHA', value: card.charisma }
+    ];
+    abilityData.forEach(ab => {
+        const m = abilityMod(ab.value);
+        const modClass = m > 0 ? 'positive' : (m < 0 ? 'negative' : '');
+        const abilityEl = document.createElement('div');
+        abilityEl.className = 'stat-ability';
+        abilityEl.title = `${ab.label}: ${ab.value}`;
+        abilityEl.innerHTML = `
+            <div class="stat-ability-label">${ab.label}</div>
+            <div class="stat-ability-mod ${modClass}">${mod(ab.value)}</div>
+            <div class="stat-ability-score">${ab.value}</div>
+        `;
+        abilitiesDiv.appendChild(abilityEl);
+    });
+    leftPanel.appendChild(abilitiesDiv);
+
+    // Secondary Stats
+    const secondaryDiv = document.createElement('div');
+    secondaryDiv.className = 'stat-secondary';
+    secondaryDiv.innerHTML = `
+        <div class="stat-row">
+            <span class="stat-row-icon">🥾</span>
+            <span class="stat-row-label">Speed</span>
+            <span class="stat-row-value">${card.speed || 30}ft</span>
+        </div>
+        <div class="stat-row">
+            <span class="stat-row-icon">🎲</span>
+            <span class="stat-row-label">Init</span>
+            <span class="stat-row-value">${mod(card.dexterity)}</span>
+        </div>
+        <div class="stat-row">
+            <span class="stat-row-icon">👁️</span>
+            <span class="stat-row-label">PP</span>
+            <span class="stat-row-value">${card.passivePerception || 10}</span>
+        </div>
+    `;
+    leftPanel.appendChild(secondaryDiv);
+
+    // Conditions
+    const conditions = card.conditions || [];
+    if (conditions.length > 0) {
+        const condDiv = document.createElement('div');
+        condDiv.className = 'stat-conditions';
+        const conditionsList = getConditionsList();
+        conditions.forEach(condId => {
+            const condData = conditionsList.find(c => c.id === condId);
+            if (condData) {
+                const condEl = document.createElement('div');
+                condEl.className = `stat-condition anim-${condData.animation || 'none'}`;
+                condEl.innerHTML = `<span class="stat-condition-icon">${condData.icon}</span><span>${condData.name}</span>`;
+                condDiv.appendChild(condEl);
+            }
+        });
+        leftPanel.appendChild(condDiv);
+    }
+
+    container.appendChild(leftPanel);
+
+    // ===== CENTER PANEL - PORTRAIT =====
+    const centerPanel = document.createElement('div');
+    centerPanel.className = 'card-panel-center';
+
+    // Portrait
+    const portrait = document.createElement('div');
+    portrait.className = 'card-portrait';
 
     if (card.image) {
         const img = document.createElement('img');
-        img.className = 'player-card-bg-image';
+        img.className = 'card-portrait-image';
         img.src = card.image;
-        main.appendChild(img);
+        portrait.appendChild(img);
     } else {
-        main.style.background = '#333';
+        const placeholder = document.createElement('div');
+        placeholder.className = 'card-portrait-placeholder';
+        placeholder.textContent = '👤';
+        portrait.appendChild(placeholder);
     }
 
-    const overlay = document.createElement('div');
-    overlay.className = 'player-card-overlay';
-    const header = document.createElement('div');
-    header.className = 'player-card-header';
-    header.textContent = card.name;
-    overlay.appendChild(header);
-    const statsContainer = document.createElement('div');
-    statsContainer.className = 'player-card-stats';
-    statsContainer.innerHTML = `
-        <div class="player-card-stat">
-            <div class="stat-label">HP</div>
-            <div class="stat-value">${card.hp}/${card.maxHp}</div>
-            <div class="hp-bar"><div class="hp-bar-fill ${card.hp / card.maxHp < 0.3 ? 'low' : ''}" style="width: ${(card.hp / card.maxHp) * 100}%"></div></div>
-        </div>
-        <div class="player-card-stat">
-            <div class="stat-label">AC</div>
-            <div class="stat-value">${card.ac}</div>
-        </div>
-        ${card.conditions ? `<div class="player-card-stat"><div class="stat-label">Conditions</div><div class="stat-value">${card.conditions}</div></div>` : ''}
+    // Name overlay
+    const nameOverlay = document.createElement('div');
+    nameOverlay.className = 'card-name-overlay';
+    nameOverlay.innerHTML = `
+        <div class="card-name">${card.name}</div>
+        ${card.class ? `<div class="card-class-level">Level ${card.level || 1} ${card.class}</div>` : ''}
     `;
-    overlay.appendChild(statsContainer);
-    main.appendChild(overlay);
-    div.appendChild(main);
+    portrait.appendChild(nameOverlay);
 
-    // —— Side panel (stats, spells, cantrips, skills) ——
-    const side = document.createElement('div');
-    side.className = 'player-card-side';
-    const mod = (s) => { const m = abilityMod(s); return m >= 0 ? `+${m}` : `${m}`; };
-    const ord = (i) => (i === 1 ? '1st' : i === 2 ? '2nd' : i === 3 ? '3rd' : i + 'th');
-    side.innerHTML = `
-        <div class="player-card-side-label">Abilities</div>
-        <div class="player-card-side-abilities">
-            <span>S${mod(card.strength)} D${mod(card.dexterity)} C${mod(card.constitution)}</span>
-            <span>I${mod(card.intelligence)} W${mod(card.wisdom)} Ch${mod(card.charisma)}</span>
-        </div>
-        <div class="player-card-side-label">${card.speed ?? 30} ft · PP ${card.passivePerception ?? 10}</div>
-    `;
-    if (card.spellcastingAbility && (card.spellSaveDC || card.spellAttackBonus)) {
-        const p = [];
-        if (card.spellSaveDC) p.push('DC' + card.spellSaveDC);
-        if (card.spellAttackBonus) p.push((card.spellAttackBonus >= 0 ? '+' : '') + card.spellAttackBonus);
-        side.innerHTML += `<div class="player-card-side-label">${p.join(' ')}</div>`;
+    // Inspiration star
+    const inspiration = document.createElement('div');
+    inspiration.className = `card-inspiration ${card.inspiration ? 'active' : ''}`;
+    inspiration.textContent = '⭐';
+    portrait.appendChild(inspiration);
+
+    // Concentration indicator
+    if (card.concentrating) {
+        const concDiv = document.createElement('div');
+        concDiv.className = 'card-concentration';
+        concDiv.innerHTML = `<span>🎯</span><span>${card.concentrationSpell || 'Concentrating'}</span>`;
+        portrait.appendChild(concDiv);
     }
+
+    // Death saves overlay (only when HP <= 0)
+    if (card.hp <= 0) {
+        const ds = card.deathSaves || { successes: 0, failures: 0 };
+        const deathDiv = document.createElement('div');
+        deathDiv.className = 'card-death-saves';
+        deathDiv.innerHTML = `
+            <div class="card-death-saves-title">Death Saves</div>
+            <div class="card-death-saves-row">
+                <div class="death-saves-group">
+                    ${[1,2,3].map(i => `<div class="death-save-circle success ${ds.successes >= i ? 'filled' : ''}" data-type="success" data-index="${i}"></div>`).join('')}
+                </div>
+                <div class="death-saves-divider"></div>
+                <div class="death-saves-group">
+                    ${[1,2,3].map(i => `<div class="death-save-circle failure ${ds.failures >= i ? 'filled' : ''}" data-type="failure" data-index="${i}"></div>`).join('')}
+                </div>
+            </div>
+        `;
+        // Add click handlers for death saves
+        deathDiv.querySelectorAll('.death-save-circle').forEach(circle => {
+            circle.onclick = (e) => {
+                e.stopPropagation();
+                const c = appState.playerCards.find(x => x.id === card.id);
+                if (!c) return;
+                const type = circle.dataset.type;
+                const idx = parseInt(circle.dataset.index);
+                if (type === 'success') {
+                    c.deathSaves.successes = c.deathSaves.successes >= idx ? idx - 1 : idx;
+                } else {
+                    c.deathSaves.failures = c.deathSaves.failures >= idx ? idx - 1 : idx;
+                }
+                renderPlayerCards();
+                saveState();
+            };
+        });
+        portrait.appendChild(deathDiv);
+    }
+
+    centerPanel.appendChild(portrait);
+
+    // HP Section
+    const hpSection = document.createElement('div');
+    hpSection.className = 'card-hp-section';
+    hpSection.innerHTML = `
+        <div class="card-hp-bar-container">
+            <div class="card-hp-bar-fill ${isCritical ? 'critical' : ''}" style="width: ${Math.max(0, hpPercent * 100)}%"></div>
+            <span class="card-hp-text">${card.hp} / ${card.maxHp}</span>
+        </div>
+    `;
+    centerPanel.appendChild(hpSection);
+
+    // DM Quick Controls
+    const dmControls = document.createElement('div');
+    dmControls.className = 'card-dm-controls';
+    dmControls.innerHTML = `
+        <button class="dm-btn dm-btn-damage" title="Deal Damage">−</button>
+        <button class="dm-btn dm-btn-heal" title="Heal">+</button>
+        <button class="dm-btn dm-btn-temp" title="Add Temp HP">T</button>
+        <button class="dm-btn dm-btn-toggle ${card.inspiration ? 'active' : ''}" title="Toggle Inspiration">⭐</button>
+    `;
+    // Add event handlers for DM controls
+    dmControls.querySelector('.dm-btn-damage').onclick = (e) => {
+        e.stopPropagation();
+        const amount = prompt('Damage amount:', '5');
+        if (amount && !isNaN(amount)) {
+            const c = appState.playerCards.find(x => x.id === card.id);
+            if (c) {
+                c.hp = Math.max(0, c.hp - parseInt(amount));
+                renderPlayerCards();
+                saveState();
+            }
+        }
+    };
+    dmControls.querySelector('.dm-btn-heal').onclick = (e) => {
+        e.stopPropagation();
+        const amount = prompt('Heal amount:', '5');
+        if (amount && !isNaN(amount)) {
+            const c = appState.playerCards.find(x => x.id === card.id);
+            if (c) {
+                c.hp = Math.min(c.maxHp, c.hp + parseInt(amount));
+                // Reset death saves when healed above 0
+                if (c.hp > 0) c.deathSaves = { successes: 0, failures: 0 };
+                renderPlayerCards();
+                saveState();
+            }
+        }
+    };
+    dmControls.querySelector('.dm-btn-temp').onclick = (e) => {
+        e.stopPropagation();
+        const amount = prompt('Temporary HP:', '5');
+        if (amount && !isNaN(amount)) {
+            const c = appState.playerCards.find(x => x.id === card.id);
+            if (c) {
+                c.tempHp = (c.tempHp || 0) + parseInt(amount);
+                renderPlayerCards();
+                saveState();
+            }
+        }
+    };
+    dmControls.querySelector('.dm-btn-toggle').onclick = (e) => {
+        e.stopPropagation();
+        const c = appState.playerCards.find(x => x.id === card.id);
+        if (c) {
+            c.inspiration = !c.inspiration;
+            renderPlayerCards();
+            saveState();
+        }
+    };
+    centerPanel.appendChild(dmControls);
+    container.appendChild(centerPanel);
+
+    // ===== RIGHT PANEL - SPELLS =====
+    const rightPanel = document.createElement('div');
+    rightPanel.className = 'card-panel-right';
+
+    // Spell Slots
     const slotParts = [];
     for (let i = 1; i <= 9; i++) {
         const s = card.spellSlots[String(i)] || { total: 0, used: 0 };
         if ((s.total || 0) > 0) slotParts.push({ level: i, used: s.used || 0, total: s.total });
     }
     if (slotParts.length > 0) {
-        const slotRow = document.createElement('div');
-        slotRow.className = 'player-card-spellslots';
-        slotRow.innerHTML = 'Slots: ';
+        const slotsSection = document.createElement('div');
+        slotsSection.className = 'spell-slots-section';
+        slotsSection.innerHTML = `<div class="spell-slots-title">Spell Slots</div>`;
+        const slotsGrid = document.createElement('div');
+        slotsGrid.className = 'spell-slots-grid';
         slotParts.forEach(({ level, used, total }) => {
-            const sp = document.createElement('span');
-            sp.className = 'slot-entry';
-            const minus = document.createElement('button');
-            minus.type = 'button';
-            minus.className = 'slot-btn slot-minus';
-            minus.textContent = '−';
-            const plus = document.createElement('button');
-            plus.type = 'button';
-            plus.className = 'slot-btn slot-plus';
-            plus.textContent = '+';
-            minus.onclick = (e) => { e.stopPropagation(); e.preventDefault(); const c = appState.playerCards.find(x => x.id === card.id); if (!c || !c.spellSlots) return; const sl = c.spellSlots[String(level)] || { total: 0, used: 0 }; sl.used = Math.max(0, (sl.used || 0) - 1); renderPlayerCards(); saveState(); };
-            plus.onclick = (e) => { e.stopPropagation(); e.preventDefault(); const c = appState.playerCards.find(x => x.id === card.id); if (!c || !c.spellSlots) return; const sl = c.spellSlots[String(level)] || { total: 0, used: 0 }; sl.used = Math.min(sl.total || 0, (sl.used || 0) + 1); renderPlayerCards(); saveState(); };
-            sp.appendChild(minus);
-            sp.appendChild(document.createTextNode(` ${ord(level)}:${used}/${total} `));
-            sp.appendChild(plus);
-            slotRow.appendChild(sp);
+            const row = document.createElement('div');
+            row.className = 'spell-slot-row';
+            row.innerHTML = `<span class="spell-slot-level">${ord(level)}</span>`;
+            const orbsDiv = document.createElement('div');
+            orbsDiv.className = 'spell-slot-orbs';
+            for (let i = 0; i < total; i++) {
+                const orb = document.createElement('span');
+                orb.className = `spell-slot-orb ${i < used ? 'used' : ''}`;
+                orb.onclick = (e) => {
+                    e.stopPropagation();
+                    const c = appState.playerCards.find(x => x.id === card.id);
+                    if (!c || !c.spellSlots) return;
+                    const sl = c.spellSlots[String(level)] || { total: 0, used: 0 };
+                    sl.used = i < sl.used ? i : i + 1;
+                    renderPlayerCards();
+                    saveState();
+                };
+                orbsDiv.appendChild(orb);
+            }
+            row.appendChild(orbsDiv);
+            slotsGrid.appendChild(row);
         });
-        side.appendChild(slotRow);
+        slotsSection.appendChild(slotsGrid);
+        rightPanel.appendChild(slotsSection);
     }
+
+    // Cantrips
     if (card.cantrips && card.cantrips.length > 0) {
-        const el = document.createElement('div');
-        el.className = 'player-card-cantrips';
-        el.textContent = 'Cant: ' + card.cantrips.slice(0, 2).join(', ') + (card.cantrips.length > 2 ? ' +' + (card.cantrips.length - 2) : '');
-        el.title = card.cantrips.join(', ');
-        side.appendChild(el);
+        const cantripsSection = document.createElement('div');
+        cantripsSection.className = 'cantrips-section';
+        cantripsSection.innerHTML = `<div class="cantrips-title">Cantrips</div>`;
+        const cantripsList = document.createElement('div');
+        cantripsList.className = 'cantrips-list';
+        card.cantrips.forEach(c => {
+            const item = document.createElement('div');
+            item.className = 'cantrip-item';
+            item.textContent = c;
+            item.title = c;
+            cantripsList.appendChild(item);
+        });
+        cantripsSection.appendChild(cantripsList);
+        rightPanel.appendChild(cantripsSection);
     }
+
+    // Spells by Level
     if (card.spells && card.spells.length > 0) {
-        const el = document.createElement('div');
-        el.className = 'player-card-spells';
-        el.textContent = 'Spells: ' + card.spells.slice(0, 2).join(', ') + (card.spells.length > 2 ? ' +' + (card.spells.length - 2) : '');
-        el.title = card.spells.join(', ');
-        side.appendChild(el);
+        const spellsSection = document.createElement('div');
+        spellsSection.className = 'spells-section';
+        spellsSection.innerHTML = `<div class="spells-title">Spells</div>`;
+        const spellsByLevel = document.createElement('div');
+        spellsByLevel.className = 'spells-by-level';
+        // Group spells by level
+        const grouped = {};
+        card.spells.forEach(sp => {
+            // Try to find level from spell list
+            const allSpells = getAllSpellsFlat();
+            const found = allSpells.find(s => s.name === sp);
+            const lvl = found ? found.level : 1;
+            if (!grouped[lvl]) grouped[lvl] = [];
+            grouped[lvl].push(sp);
+        });
+        Object.keys(grouped).sort((a,b) => a - b).forEach(lvl => {
+            const group = document.createElement('div');
+            group.className = 'spell-level-group';
+            group.innerHTML = `<div class="spell-level-header">${ord(parseInt(lvl))} Level</div>`;
+            const spellsList = document.createElement('div');
+            spellsList.className = 'spell-level-spells';
+            grouped[lvl].forEach(sp => {
+                const item = document.createElement('div');
+                item.className = 'spell-item';
+                item.textContent = sp;
+                item.title = sp;
+                spellsList.appendChild(item);
+            });
+            group.appendChild(spellsList);
+            spellsByLevel.appendChild(group);
+        });
+        spellsSection.appendChild(spellsByLevel);
+        rightPanel.appendChild(spellsSection);
     }
+
+    // Skills (compact)
     if (card.skills && card.skills.length > 0) {
-        const el = document.createElement('div');
-        el.className = 'player-card-skills';
-        el.textContent = 'Skills: ' + card.skills.slice(0, 2).join(', ') + (card.skills.length > 2 ? ' +' + (card.skills.length - 2) : '');
-        el.title = card.skills.join(', ');
-        side.appendChild(el);
+        const skillsSection = document.createElement('div');
+        skillsSection.className = 'skills-section';
+        skillsSection.innerHTML = `<div class="skills-title">Proficiencies</div>`;
+        const skillsList = document.createElement('div');
+        skillsList.className = 'skills-list';
+        card.skills.forEach(sk => {
+            const tag = document.createElement('span');
+            tag.className = 'skill-tag';
+            tag.textContent = sk;
+            skillsList.appendChild(tag);
+        });
+        skillsSection.appendChild(skillsList);
+        rightPanel.appendChild(skillsSection);
     }
-    div.appendChild(side);
+
+    container.appendChild(rightPanel);
+
+    // ===== FAR RIGHT PANEL - EQUIPMENT & INVENTORY =====
+    const invPanel = document.createElement('div');
+    invPanel.className = 'card-panel-inventory';
+
+    // Equipment Section
+    const equipSection = document.createElement('div');
+    equipSection.className = 'equipment-section';
+    equipSection.innerHTML = `<div class="equipment-title">Equipped</div>`;
+    const equipSlots = document.createElement('div');
+    equipSlots.className = 'equipment-slots';
+    const eq = card.equipment || {};
+    const slots = [
+        { key: 'mainHand', icon: '⚔️', label: 'Main Hand' },
+        { key: 'offHand', icon: '🛡️', label: 'Off Hand' },
+        { key: 'armor', icon: '🥋', label: 'Armor' },
+        { key: 'head', icon: '👑', label: 'Head' },
+        { key: 'neck', icon: '📿', label: 'Neck' }
+    ];
+    slots.forEach(slot => {
+        const slotEl = document.createElement('div');
+        slotEl.className = 'equipment-slot';
+        const value = eq[slot.key] || '';
+        slotEl.innerHTML = `
+            <span class="equipment-slot-icon">${slot.icon}</span>
+            <span class="equipment-slot-name ${!value ? 'equipment-slot-empty' : ''}">${value || 'Empty'}</span>
+        `;
+        slotEl.title = `${slot.label}: ${value || 'Empty'}`;
+        equipSlots.appendChild(slotEl);
+    });
+    equipSection.appendChild(equipSlots);
+    invPanel.appendChild(equipSection);
+
+    // Bag/Inventory Section
+    const bagSection = document.createElement('div');
+    bagSection.className = 'bag-section';
+    bagSection.innerHTML = `<div class="bag-title">Bag</div>`;
+
+    // Gold display
+    const goldDiv = document.createElement('div');
+    goldDiv.className = 'bag-gold';
+    goldDiv.innerHTML = `
+        <span class="bag-gold-icon">🪙</span>
+        <span class="bag-gold-value">${card.gold || 0}</span>
+        <span class="bag-gold-label">gp</span>
+    `;
+    bagSection.appendChild(goldDiv);
+
+    // Items container (scrollable)
+    const itemsContainer = document.createElement('div');
+    itemsContainer.className = 'bag-items-container';
+    const itemsList = document.createElement('div');
+    itemsList.className = 'bag-items';
+
+    const inventory = card.inventory || [];
+    if (inventory.length > 0) {
+        inventory.forEach(item => {
+            const itemEl = document.createElement('div');
+            itemEl.className = 'bag-item';
+            const qty = item.qty || 1;
+            const name = typeof item === 'string' ? item : (item.name || 'Unknown');
+            itemEl.innerHTML = `
+                <span class="bag-item-qty">${qty > 1 ? qty + 'x' : ''}</span>
+                <span class="bag-item-name">${name}</span>
+            `;
+            itemEl.title = name + (qty > 1 ? ` (${qty})` : '');
+            itemsList.appendChild(itemEl);
+        });
+    } else {
+        itemsList.innerHTML = '<div class="bag-empty">Empty</div>';
+    }
+    itemsContainer.appendChild(itemsList);
+    bagSection.appendChild(itemsContainer);
+    invPanel.appendChild(bagSection);
+
+    container.appendChild(invPanel);
+    div.appendChild(container);
     
     // Make draggable
     makeCardDraggable(div, (x, y) => {
@@ -1014,8 +1429,8 @@ function makeCardResizable(element, onResize) {
         e.preventDefault();
         const deltaX = e.clientX - startX;
         const deltaY = e.clientY - startY;
-        const newWidth = Math.max(250, startWidth + deltaX);
-        const newHeight = Math.max(140, startHeight + deltaY);
+        const newWidth = Math.max(600, startWidth + deltaX);
+        const newHeight = Math.max(280, startHeight + deltaY);
         
         element.style.width = `${newWidth}px`;
         element.style.height = `${newHeight}px`;
@@ -1043,10 +1458,20 @@ function editPlayerCard(cardId) {
     document.getElementById('player-hp-input').value = card.hp;
     document.getElementById('player-max-hp-input').value = card.maxHp;
     document.getElementById('player-ac-input').value = card.ac;
-    document.getElementById('player-conditions-input').value = card.conditions || '';
     document.getElementById('player-speed-input').value = card.speed ?? 30;
     document.getElementById('player-level-input').value = card.level ?? 1;
-    document.getElementById('player-class-input').value = card.class || '';
+
+    // Populate class dropdown
+    const classSelect = document.getElementById('player-class-input');
+    classSelect.innerHTML = '<option value="">-- Select Class --</option>';
+    getClassList().forEach(cls => {
+        const opt = document.createElement('option');
+        opt.value = cls;
+        opt.textContent = cls;
+        if (cls === card.class) opt.selected = true;
+        classSelect.appendChild(opt);
+    });
+
     document.getElementById('player-prof-input').value = card.proficiencyBonus ?? 2;
     document.getElementById('player-str-input').value = card.strength ?? 10;
     document.getElementById('player-dex-input').value = card.dexterity ?? 10;
@@ -1058,9 +1483,17 @@ function editPlayerCard(cardId) {
     document.getElementById('player-spell-dc-input').value = card.spellSaveDC ?? '';
     document.getElementById('player-spell-atk-input').value = card.spellAttackBonus ?? '';
     document.getElementById('player-pp-input').value = card.passivePerception ?? 10;
-    buildSelectList('player-cantrips-list', 'player-cantrips-filter', getCantripList, card.cantrips || []);
-    buildSelectList('player-spells-list', 'player-spells-filter', getAllSpellsFlat, card.spells || [], (item) => (item.name || '') + ' (' + (item.level || 1) + ')', (item) => item.name || '');
-    buildSelectList('player-skills-list', 'player-skills-filter', getSkillList, card.skills || []);
+
+    // Reset "Show All" toggles
+    document.getElementById('show-all-cantrips').checked = false;
+    document.getElementById('show-all-spells').checked = false;
+
+    // Build spell/cantrip lists filtered by class
+    rebuildSpellLists(card);
+
+    // Build skills list with class recommendations
+    rebuildSkillsList(card);
+
     document.getElementById('player-hitdice-input').value = card.hitDice || '';
     document.getElementById('player-initiative-input').value = card.initiative ?? '';
 
@@ -1077,6 +1510,41 @@ function editPlayerCard(cardId) {
         slotContainer.appendChild(row);
     }
 
+    // Build conditions checkboxes
+    buildConditionsGrid(card);
+
+    // Death saves
+    const ds = card.deathSaves || { successes: 0, failures: 0 };
+    for (let i = 1; i <= 3; i++) {
+        document.getElementById(`death-save-s${i}`).checked = ds.successes >= i;
+        document.getElementById(`death-save-f${i}`).checked = ds.failures >= i;
+    }
+
+    // Inspiration and concentration
+    document.getElementById('player-inspiration-input').checked = card.inspiration || false;
+    document.getElementById('player-concentration-input').checked = card.concentrating || false;
+    document.getElementById('player-concentration-spell-input').value = card.concentrationSpell || '';
+    document.getElementById('concentration-spell-label').style.display = card.concentrating ? 'block' : 'none';
+
+    // Equipment fields
+    const eq = card.equipment || {};
+    document.getElementById('player-equip-mainhand').value = eq.mainHand || '';
+    document.getElementById('player-equip-offhand').value = eq.offHand || '';
+    document.getElementById('player-equip-armor').value = eq.armor || '';
+    document.getElementById('player-equip-head').value = eq.head || '';
+    document.getElementById('player-equip-neck').value = eq.neck || '';
+
+    // Inventory fields
+    document.getElementById('player-gold-input').value = card.gold || 0;
+    const inventory = card.inventory || [];
+    const invText = inventory.map(item => {
+        if (typeof item === 'string') return item;
+        const qty = item.qty || 1;
+        const name = item.name || '';
+        return qty > 1 ? `${qty} x ${name}` : name;
+    }).join('\n');
+    document.getElementById('player-inventory-input').value = invText;
+
     document.getElementById('player-rotation-input').value = card.rotation ?? 0;
     document.getElementById('player-rotation-value').textContent = card.rotation ?? 0;
 
@@ -1092,6 +1560,57 @@ function editPlayerCard(cardId) {
     document.getElementById('player-card-editor-modal').classList.add('active');
 }
 
+// Rebuild cantrip and spell lists based on class and "Show All" state
+function rebuildSpellLists(card) {
+    const showAllCantrips = document.getElementById('show-all-cantrips').checked;
+    const showAllSpells = document.getElementById('show-all-spells').checked;
+    const className = document.getElementById('player-class-input').value;
+
+    const cantrips = getCantripsForClass(className, showAllCantrips);
+    const spells = getSpellsForClass(className, showAllSpells);
+
+    buildSelectList('player-cantrips-list', 'player-cantrips-filter', () => cantrips, card.cantrips || []);
+    buildSelectList('player-spells-list', 'player-spells-filter', () => spells, card.spells || [],
+        (item) => (item.name || '') + ' (' + (item.level || 1) + ')',
+        (item) => item.name || '');
+}
+
+// Rebuild skills list with class recommendations highlighted
+function rebuildSkillsList(card) {
+    const className = document.getElementById('player-class-input').value;
+    const { skills, recommended } = getSkillsForClass(className);
+
+    buildSelectList('player-skills-list', 'player-skills-filter', () => skills, card.skills || [],
+        (skill) => {
+            const isRec = recommended.includes(skill);
+            return isRec ? `${skill} ★` : skill;
+        },
+        (skill) => skill);
+}
+
+// Build conditions grid with checkboxes
+function buildConditionsGrid(card) {
+    const grid = document.getElementById('player-conditions-grid');
+    if (!grid) return;
+    grid.innerHTML = '';
+
+    const conditions = getConditionsList();
+    const activeConditions = new Set(card.conditions || []);
+
+    conditions.forEach(cond => {
+        const label = document.createElement('label');
+        label.className = 'condition-checkbox';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.value = cond.id;
+        cb.checked = activeConditions.has(cond.id);
+        cb.dataset.conditionId = cond.id;
+        label.appendChild(cb);
+        label.appendChild(document.createTextNode(` ${cond.icon} ${cond.name}`));
+        grid.appendChild(label);
+    });
+}
+
 function savePlayerCard() {
     if (editingPlayerCardId === null) return;
 
@@ -1103,7 +1622,6 @@ function savePlayerCard() {
     card.hp = parseInt(document.getElementById('player-hp-input').value) || 0;
     card.maxHp = parseInt(document.getElementById('player-max-hp-input').value) || 1;
     card.ac = parseInt(document.getElementById('player-ac-input').value) || 10;
-    card.conditions = document.getElementById('player-conditions-input').value || '';
     card.rotation = parseInt(document.getElementById('player-rotation-input').value) || 0;
 
     card.speed = parseInt(document.getElementById('player-speed-input').value) || 30;
@@ -1125,6 +1643,53 @@ function savePlayerCard() {
     card.passivePerception = parseInt(document.getElementById('player-pp-input').value) || 10;
     card.hitDice = document.getElementById('player-hitdice-input').value || '';
     card.initiative = parseInt(document.getElementById('player-initiative-input').value) || 0;
+
+    // Save conditions from checkboxes
+    const condGrid = document.getElementById('player-conditions-grid');
+    card.conditions = condGrid ? Array.from(condGrid.querySelectorAll('input[type=checkbox]:checked')).map(cb => cb.value) : [];
+
+    // Save death saves
+    let successes = 0, failures = 0;
+    for (let i = 1; i <= 3; i++) {
+        if (document.getElementById(`death-save-s${i}`).checked) successes = i;
+        if (document.getElementById(`death-save-f${i}`).checked) failures = i;
+    }
+    card.deathSaves = { successes, failures };
+
+    // Auto-reset death saves if HP > 0
+    if (card.hp > 0) {
+        card.deathSaves = { successes: 0, failures: 0 };
+    }
+
+    // Save inspiration and concentration
+    card.inspiration = document.getElementById('player-inspiration-input').checked;
+    card.concentrating = document.getElementById('player-concentration-input').checked;
+    card.concentrationSpell = document.getElementById('player-concentration-spell-input').value || '';
+
+    // Save equipment
+    card.equipment = {
+        mainHand: document.getElementById('player-equip-mainhand').value || '',
+        offHand: document.getElementById('player-equip-offhand').value || '',
+        armor: document.getElementById('player-equip-armor').value || '',
+        head: document.getElementById('player-equip-head').value || '',
+        neck: document.getElementById('player-equip-neck').value || '',
+        ring1: card.equipment?.ring1 || '',
+        ring2: card.equipment?.ring2 || ''
+    };
+
+    // Save inventory
+    card.gold = parseInt(document.getElementById('player-gold-input').value) || 0;
+    const invText = document.getElementById('player-inventory-input').value || '';
+    card.inventory = invText.split('\n').map(line => {
+        line = line.trim();
+        if (!line) return null;
+        // Parse "Qty x Item Name" or just "Item Name"
+        const match = line.match(/^(\d+)\s*x\s+(.+)$/i);
+        if (match) {
+            return { qty: parseInt(match[1]), name: match[2].trim() };
+        }
+        return { qty: 1, name: line };
+    }).filter(Boolean);
 
     const slotContainer = document.getElementById('player-spellslots-container');
     for (let i = 1; i <= 9; i++) {

@@ -138,7 +138,33 @@
                     <label>AC: <input type="number" id="player-ac-input" min="0"></label>
                     <label>Speed: <input type="number" id="player-speed-input" min="0" placeholder="30"></label>
                 </div>
-                <label>Conditions: <input type="text" id="player-conditions-input" placeholder="e.g., Poisoned, Stunned"></label>
+                <div class="editor-section">
+                    <h4 class="editor-section-title">Conditions</h4>
+                    <div id="player-conditions-grid" class="conditions-grid"></div>
+                </div>
+                <div class="editor-section">
+                    <h4 class="editor-section-title">Death Saves &amp; Status</h4>
+                    <div class="death-saves-row">
+                        <span class="death-saves-label">Death Saves:</span>
+                        <div class="death-saves-group">
+                            <span class="death-saves-success-label">✓</span>
+                            <label class="death-save-cb"><input type="checkbox" id="death-save-s1" data-type="success" data-index="1"><span class="death-save-box success"></span></label>
+                            <label class="death-save-cb"><input type="checkbox" id="death-save-s2" data-type="success" data-index="2"><span class="death-save-box success"></span></label>
+                            <label class="death-save-cb"><input type="checkbox" id="death-save-s3" data-type="success" data-index="3"><span class="death-save-box success"></span></label>
+                        </div>
+                        <div class="death-saves-group">
+                            <span class="death-saves-fail-label">✗</span>
+                            <label class="death-save-cb"><input type="checkbox" id="death-save-f1" data-type="failure" data-index="1"><span class="death-save-box failure"></span></label>
+                            <label class="death-save-cb"><input type="checkbox" id="death-save-f2" data-type="failure" data-index="2"><span class="death-save-box failure"></span></label>
+                            <label class="death-save-cb"><input type="checkbox" id="death-save-f3" data-type="failure" data-index="3"><span class="death-save-box failure"></span></label>
+                        </div>
+                    </div>
+                    <div class="editor-row status-toggles">
+                        <label class="status-toggle"><input type="checkbox" id="player-inspiration-input"> <span class="inspiration-star">⭐</span> Inspiration</label>
+                        <label class="status-toggle"><input type="checkbox" id="player-concentration-input"> <span class="concentration-icon">🎯</span> Concentrating</label>
+                    </div>
+                    <label id="concentration-spell-label" style="display: none;">Concentration Spell: <input type="text" id="player-concentration-spell-input" placeholder="Spell name"></label>
+                </div>
             </div>
             <div class="editor-section">
                 <h4 class="editor-section-title">Level &amp; Class</h4>
@@ -146,7 +172,9 @@
                     <label>Level: <input type="number" id="player-level-input" min="1" max="20"></label>
                     <label>Proficiency: <input type="number" id="player-prof-input" min="0" max="6" placeholder="+2"></label>
                 </div>
-                <label>Class: <input type="text" id="player-class-input" placeholder="e.g., Wizard, Fighter"></label>
+                <label>Class: <select id="player-class-input">
+                    <option value="">-- Select Class --</option>
+                </select></label>
             </div>
             <div class="editor-section">
                 <h4 class="editor-section-title">Ability Scores</h4>
@@ -176,12 +204,12 @@
                     <div class="editor-spellslots-grid" id="player-spellslots-container"></div>
                 </div>
                 <div class="editor-section">
-                    <h4 class="editor-section-title">Cantrips</h4>
+                    <h4 class="editor-section-title">Cantrips <label class="show-all-toggle"><input type="checkbox" id="show-all-cantrips"> Show All</label></h4>
                     <input type="text" id="player-cantrips-filter" class="list-filter" placeholder="Filter...">
                     <div id="player-cantrips-list" class="select-list"></div>
                 </div>
                 <div class="editor-section">
-                    <h4 class="editor-section-title">Spells (1st–9th)</h4>
+                    <h4 class="editor-section-title">Spells (1st–9th) <label class="show-all-toggle"><input type="checkbox" id="show-all-spells"> Show All</label></h4>
                     <input type="text" id="player-spells-filter" class="list-filter" placeholder="Filter...">
                     <div id="player-spells-list" class="select-list"></div>
                 </div>
@@ -190,6 +218,25 @@
                     <input type="text" id="player-skills-filter" class="list-filter" placeholder="Filter...">
                     <div id="player-skills-list" class="select-list"></div>
                 </div>
+            </div>
+            <div class="editor-section">
+                <h4 class="editor-section-title">⚔️ Equipment</h4>
+                <div class="editor-row">
+                    <label>Main Hand: <input type="text" id="player-equip-mainhand" placeholder="Weapon"></label>
+                    <label>Off Hand: <input type="text" id="player-equip-offhand" placeholder="Shield/Weapon"></label>
+                </div>
+                <div class="editor-row">
+                    <label>Armor: <input type="text" id="player-equip-armor" placeholder="Armor type"></label>
+                    <label>Head: <input type="text" id="player-equip-head" placeholder="Helm/Hat"></label>
+                </div>
+                <label>Neck: <input type="text" id="player-equip-neck" placeholder="Amulet/Necklace"></label>
+            </div>
+            <div class="editor-section">
+                <h4 class="editor-section-title">🎒 Inventory</h4>
+                <label>Gold (gp): <input type="number" id="player-gold-input" min="0" placeholder="0"></label>
+                <label>Items (one per line, format: "Item Name" or "Qty x Item Name"):
+                    <textarea id="player-inventory-input" rows="5" placeholder="Rope&#10;3 x Torch&#10;Healing Potion&#10;10 x Rations"></textarea>
+                </label>
             </div>
             <div class="editor-section">
                 <h4 class="editor-section-title">Other</h4>
